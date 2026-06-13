@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Deck &amp; Stow — Patio Set Arranger</title>
+<style>
+  :root{
+    --navy:#1f2d57;        /* the cushion blue */
+    --navy-deep:#16203f;
+    --wicker:#b49a78;      /* resin wicker tan */
+    --wicker-dark:#6f5d44;
+    --deck:#c9ccc7;        /* weathered grey deck */
+    --lake:#3b86a8;        /* accent */
+    --ink:#101521;
+    --paper:#eef0ec;
+    --line:rgba(255,255,255,.14);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--navy-deep);color:var(--paper);overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  #stage{position:fixed;inset:0}
+  canvas{display:block;touch-action:none}
+
+  /* ---- Header ---- */
+  .topbar{
+    position:fixed;top:0;left:0;right:0;z-index:20;
+    display:flex;align-items:center;gap:14px;
+    padding:12px 16px;
+    background:linear-gradient(180deg,rgba(22,32,63,.92),rgba(22,32,63,0));
+    pointer-events:none;
+  }
+  .brand{display:flex;flex-direction:column;line-height:1}
+  .brand .k{font-weight:800;letter-spacing:-.02em;font-size:18px}
+  .brand .k em{font-style:normal;color:var(--lake)}
+  .brand .s{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(238,240,236,.55);margin-top:4px}
+  .fitchip{
+    margin-left:auto;pointer-events:auto;
+    font-size:12px;font-weight:700;letter-spacing:.02em;
+    padding:8px 12px;border-radius:999px;border:1px solid var(--line);
+    background:rgba(16,21,33,.55);backdrop-filter:blur(8px);white-space:nowrap;
+  }
+  .fitchip b{color:var(--lake)}
+
+  /* ---- Selected piece toolbar (floating, contextual) ---- */
+  .seltool{
+    position:fixed;left:50%;bottom:108px;transform:translateX(-50%) translateY(16px);
+    z-index:25;display:flex;gap:6px;align-items:center;
+    background:rgba(16,21,33,.82);backdrop-filter:blur(12px);
+    border:1px solid var(--line);border-radius:14px;padding:8px;
+    opacity:0;pointer-events:none;transition:.18s ease;
+    box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  .seltool.on{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+  .seltool .name{
+    font-size:12px;font-weight:700;padding:0 10px;max-width:120px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--lake);
+  }
+  .seltool button{
+    width:40px;height:40px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(255,255,255,.04);color:var(--paper);cursor:pointer;
+    font-size:16px;display:grid;place-items:center;transition:.12s;
+  }
+  .seltool button:hover{background:rgba(255,255,255,.12)}
+  .seltool button:active{transform:scale(.92)}
+  .seltool .sep{width:1px;height:26px;background:var(--line);margin:0 2px}
+
+  /* ---- Bottom dock ---- */
+  .dock{
+    position:fixed;left:0;right:0;bottom:0;z-index:22;
+    background:linear-gradient(0deg,rgba(16,21,33,.96),rgba(16,21,33,.7) 70%,transparent);
+    padding:14px 14px calc(14px + env(safe-area-inset-bottom));
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  }
+  .dock .grp{display:flex;gap:8px;align-items:center}
+  .dock .grp.right{margin-left:auto}
+  .btn{
+    pointer-events:auto;border:1px solid var(--line);border-radius:11px;
+    background:rgba(255,255,255,.05);color:var(--paper);
+    font-size:13px;font-weight:600;padding:10px 14px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:7px;transition:.13s;white-space:nowrap;
+  }
+  .btn:hover{background:rgba(255,255,255,.12)}
+  .btn:active{transform:translateY(1px)}
+  .btn.accent{background:var(--lake);border-color:var(--lake);color:#04222e}
+  .btn.accent:hover{filter:brightness(1.08)}
+  .toggle{display:inline-flex;align-items:center;gap:9px;font-size:13px;font-weight:600;
+    pointer-events:auto;padding:9px 13px;border:1px solid var(--line);border-radius:11px;
+    background:rgba(255,255,255,.05);cursor:pointer;user-select:none}
+  .toggle .pill{width:34px;height:20px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;transition:.16s}
+  .toggle .pill::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.16s}
+  .toggle.on .pill{background:var(--lake)}
+  .toggle.on .pill::after{transform:translateX(14px)}
+
+  /* ---- Storage size sliders panel ---- */
+  .sizepanel{
+    position:fixed;right:14px;bottom:96px;z-index:23;width:240px;
+    background:rgba(16,21,33,.9);backdrop-filter:blur(12px);
+    border:1px solid var(--line);border-radius:14px;padding:14px 14px 16px;
+    box-shadow:0 18px 50px rgba(0,0,0,.45);
+    transform:translateY(12px) scale(.98);opacity:0;pointer-events:none;transition:.18s;
+  }
+  .sizepanel.on{transform:none;opacity:1;pointer-events:auto}
+  .sizepanel h4{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--lake);margin-bottom:12px}
+  .sld{margin-bottom:12px}
+  .sld:last-child{margin-bottom:0}
+  .sld label{display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px}
+  .sld label span{color:rgba(238,240,236,.6);font-variant-numeric:tabular-nums}
+  .sld input[type=range]{width:100%;accent-color:var(--lake)}
+
+  /* ---- Help card ---- */
+  .help{
+    position:fixed;left:14px;top:64px;z-index:23;width:min(280px,calc(100vw - 28px));
+    background:rgba(16,21,33,.92);backdrop-filter:blur(12px);
+    border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  .help h3{font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+  .help h3 .dot{width:8px;height:8px;border-radius:50%;background:var(--lake)}
+  .help ul{list-style:none;font-size:12.5px;line-height:1.55;color:rgba(238,240,236,.82)}
+  .help li{padding:3px 0;display:flex;gap:8px}
+  .help li b{color:var(--paper)}
+  .help .key{font-family:ui-monospace,monospace;font-size:11px;background:rgba(255,255,255,.08);
+    border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
+  .help .close{position:absolute;top:12px;right:12px;background:none;border:none;color:rgba(238,240,236,.5);
+    font-size:18px;cursor:pointer;line-height:1}
+  .help .close:hover{color:#fff}
+
+  .hint{font-size:11px;color:rgba(238,240,236,.45);margin-top:10px;line-height:1.4}
+
+  @media (max-width:640px){
+    .help{top:60px}
+    .seltool{bottom:120px}
+    .sizepanel{bottom:108px;width:200px}
+    .dock{gap:8px}
+    .btn,.toggle{padding:9px 11px;font-size:12px}
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="k">Deck<em>&amp;</em>Stow</div>
+    <div class="s">Patio set arranger</div>
+  </div>
+  <div class="fitchip" id="fitchip">Storage off</div>
+</div>
+
+<div class="help" id="help">
+  <button class="close" id="helpClose">×</button>
+  <h3><span class="dot"></span>How to arrange</h3>
+  <ul>
+    <li><b>Tap</b> a piece to pick it up.</li>
+    <li><b>Drag</b> it to slide across the floor.</li>
+    <li>Drag <b>empty space</b> to orbit · pinch / scroll to zoom.</li>
+    <li>Use <span class="key">↺ ↻</span> to spin, <span class="key">▲ ▼</span> to lift &amp; stack.</li>
+    <li>Cushions lift off on their own — stack them anywhere.</li>
+  </ul>
+  <div class="hint">Turn on the storage box to test what fits in a shed or garage corner, then resize it to your real space.</div>
+</div>
+
+<div class="seltool" id="seltool">
+  <span class="name" id="selName">—</span>
+  <div class="sep"></div>
+  <button id="rotL" title="Spin left">↺</button>
+  <button id="rotR" title="Spin right">↻</button>
+  <div class="sep"></div>
+  <button id="up" title="Lift up">▲</button>
+  <button id="down" title="Set down">▼</button>
+  <div class="sep"></div>
+  <button id="deselect" title="Done">✓</button>
+</div>
+
+<div class="sizepanel" id="sizepanel">
+  <h4>Storage box (feet)</h4>
+  <div class="sld"><label>Width <span id="vW">8.0</span></label><input type="range" id="sW" min="3" max="16" step="0.5" value="8"></div>
+  <div class="sld"><label>Depth <span id="vD">6.0</span></label><input type="range" id="sD" min="3" max="14" step="0.5" value="6"></div>
+  <div class="sld"><label>Height <span id="vH">6.0</span></label><input type="range" id="sH" min="3" max="9" step="0.5" value="6"></div>
+</div>
+
+<div class="dock">
+  <div class="grp">
+    <button class="btn accent" id="snapBtn">⊞ Grid snap: Off</button>
+    <button class="btn" id="topBtn">⌖ Top view</button>
+  </div>
+  <div class="grp right">
+    <label class="toggle" id="storageToggle"><span class="pill"></span>Storage box</label>
+    <button class="btn accent" id="configBtn">🛋 Storage config</button>
+    <button class="btn" id="cushionBtn">Stack all cushions</button>
+    <button class="btn" id="resetBtn">↺ Reset layout</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const IN = 1/12; // inches -> feet (1 scene unit = 1 foot)
+
+/* ============================================================
+   SCENE
+============================================================ */
+const stage = document.getElementById('stage');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1426);
+scene.fog = new THREE.Fog(0x0e1426, 34, 60);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 200);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+stage.appendChild(renderer.domElement);
+
+/* lights — warm afternoon, like the photos */
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x4a4636, 0.85));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.05);
+sun.position.set(10, 16, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-22; sun.shadow.camera.right=22;
+sun.shadow.camera.top=22; sun.shadow.camera.bottom=-22;
+sun.shadow.camera.near=1; sun.shadow.camera.far=60;
+sun.shadow.bias=-0.0004;
+scene.add(sun);
+
+/* ============================================================
+   PROCEDURAL TEXTURES (wicker basketweave + fabric)
+============================================================ */
+function wickerTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=256;
+  const x=c.getContext('2d');
+  x.fillStyle='#9c8260'; x.fillRect(0,0,256,256);
+  const s=20, w=8;
+  for(let i=0;i<256/s+1;i++){
+    for(let j=0;j<256/s+1;j++){
+      const px=i*s, py=j*s, over=(i+j)%2===0;
+      const lay=(a,b,wd,hd,col,sh)=>{
+        const g=x.createLinearGradient(a,b,a+ (wd>hd?0:wd), b+(hd>wd?0:hd));
+        g.addColorStop(0,sh); g.addColorStop(.5,col); g.addColorStop(1,sh);
+        x.fillStyle=g; roundRect(x,a,b,wd,hd,3); x.fill();
+      };
+      if(over){
+        lay(px+1,py+(s-w)/2, s-2, w, '#c4a87e','#7c6648');
+        lay(px+(s-w)/2,py+1, w, s-2, '#b89a72','#6f5a3e');
+      } else {
+        lay(px+(s-w)/2,py+1, w, s-2, '#b89a72','#6f5a3e');
+        lay(px+1,py+(s-w)/2, s-2, w, '#c4a87e','#7c6648');
+      }
+    }
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+function roundRect(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();}
+
+function fabricTexture(hex){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const x=c.getContext('2d');
+  x.fillStyle=hex; x.fillRect(0,0,128,128);
+  const img=x.getImageData(0,0,128,128); const d=img.data;
+  for(let i=0;i<d.length;i+=4){
+    const n=(Math.random()-0.5)*22;
+    d[i]=Math.max(0,Math.min(255,d[i]+n));
+    d[i+1]=Math.max(0,Math.min(255,d[i+1]+n));
+    d[i+2]=Math.max(0,Math.min(255,d[i+2]+n));
+  }
+  x.putImageData(img,0,0);
+  x.strokeStyle='rgba(0,0,0,.05)';
+  for(let i=0;i<128;i+=4){x.beginPath();x.moveTo(0,i);x.lineTo(128,i);x.stroke();}
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+
+const wickerTex = wickerTexture();
+const wickerMat = ()=> new THREE.MeshStandardMaterial({
+  map:wickerTex.clone(), roughness:.85, metalness:.02, color:0xb6a07d
+});
+const navyTex = fabricTexture('#27376a');
+const cushionMat = ()=> new THREE.MeshStandardMaterial({
+  map:navyTex.clone(), color:0x2b3c70, roughness:.95, metalness:0
+});
+const glassMat = new THREE.MeshPhysicalMaterial({color:0xbfe0e8,transparent:true,opacity:.25,roughness:.05,metalness:0,transmission:.9});
+const metalMat = new THREE.MeshStandardMaterial({color:0x2a2a30,roughness:.4,metalness:.7});
+
+/* helper: repeat a cloned wicker map to a box face scale */
+function wmat(repX,repY){const m=wickerMat();m.map.repeat.set(repX,repY);return m;}
+
+/* ============================================================
+   FLOOR (deck planks) + ground grid
+============================================================ */
+function deckTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=512;
+  const x=c.getContext('2d');
+  x.fillStyle='#b9beb6'; x.fillRect(0,0,512,512);
+  const plank=58;
+  for(let i=0;i<512;i+=plank){
+    x.fillStyle = (Math.floor(i/plank)%2)? '#b3b9b0':'#c2c7bf';
+    x.fillRect(0,i,512,plank-2);
+    x.strokeStyle='rgba(90,95,88,.35)'; x.lineWidth=2;
+    x.strokeRect(0,i,512,plank-2);
+    for(let g=0;g<40;g++){ // grain
+      x.strokeStyle='rgba(120,124,116,'+(Math.random()*.12)+')';
+      x.beginPath();x.moveTo(0,i+Math.random()*plank);x.lineTo(512,i+Math.random()*plank);x.stroke();
+    }
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(6,6); t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(40,32),
+  new THREE.MeshStandardMaterial({map:deckTexture(),roughness:.95})
+);
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+const grid = new THREE.GridHelper(40,40,0x35406a,0x222a44);
+scene.add(grid); grid.position.y=0.01;
+
+/* ============================================================
+   FURNITURE BUILDERS
+============================================================ */
+const pieces = [];          // every draggable object
+function box(w,h,d,mat){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);}
+
+function register(obj,label,kind,id){
+  obj.userData.label=label; obj.userData.kind=kind; obj.userData.id=id;
+  obj.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} o.userData.root=obj; });
+  pieces.push(obj); scene.add(obj);
+  return obj;
+}
+function byId(id){return pieces.find(p=>p.userData.id===id);}
+
+/* a wicker seating frame (sofa or chair); cushions returned separately */
+function buildSeating(cfg, origin){
+  const {width:W, depth:D, seatH, totalH, armW, seats, label, id} = cfg;
+  const created = [];
+
+  // FRAME group
+  const f = new THREE.Group();
+  const baseH = seatH;                 // wicker body up to seat
+  // body
+  const body = box(W, baseH, D, wmat(W*1.4, baseH*1.4)); body.position.y=baseH/2; f.add(body);
+  // back panel
+  const backH = totalH-baseH, backT = 5*IN;
+  const back = box(W, backH, backT, wmat(W*1.4, backH*1.4));
+  back.position.set(0, baseH+backH/2, -D/2+backT/2); f.add(back);
+  // arms
+  const armH = baseH + 6*IN;
+  [-1,1].forEach(s=>{
+    const arm = box(armW, armH, D, wmat(armW*1.4, armH*1.4));
+    arm.position.set(s*(W/2-armW/2), armH/2, 0); f.add(arm);
+  });
+  // feet
+  [-1,1].forEach(sx=>[-1,1].forEach(sz=>{
+    const ft=box(2*IN,3*IN,2*IN,metalMat);
+    ft.position.set(sx*(W/2-3*IN), 1.5*IN, sz*(D/2-3*IN)); ft.position.y=1.5*IN; f.add(ft);
+  }));
+  f.position.copy(origin);
+  register(f,label,'frame',id);
+  created.push(f);
+
+  // CUSHIONS — individual, sit on the seat, lean at back
+  const innerW = W - 2*armW;
+  const seatD = D - backT - 1*IN;
+  const cw = innerW/seats - 0.5*IN;
+  const seatCushH = 5*IN, backCushH = (backH-2*IN);
+  for(let i=0;i<seats;i++){
+    const cx = -innerW/2 + cw/2 + i*(innerW/seats) + (origin.x);
+    // seat cushion
+    const sc = box(cw, seatCushH, seatD, cushionMat());
+    sc.position.set(cx, baseH + seatCushH/2, origin.z + (backT/2 - 0.5*IN));
+    register(sc, label+' seat cushion', 'cushion', id+'-seat-'+i); created.push(sc);
+    // back cushion
+    const bc = box(cw, backCushH, 4.5*IN, cushionMat());
+    bc.position.set(cx, baseH + backCushH/2 + 1*IN, origin.z - D/2 + backT + 2.5*IN);
+    register(bc, label+' back cushion', 'cushion', id+'-back-'+i); created.push(bc);
+  }
+  return created;
+}
+
+function buildOttoman(cfg, origin){
+  const {width:W, depth:D, height:H, label, id} = cfg;
+  const f=new THREE.Group();
+  const body=box(W,H,D,wmat(W*1.4,H*1.4)); body.position.y=H/2; f.add(body);
+  [-1,1].forEach(sx=>[-1,1].forEach(sz=>{
+    const ft=box(2*IN,3*IN,2*IN,metalMat);
+    ft.position.set(sx*(W/2-3*IN),1.5*IN,sz*(D/2-3*IN)); f.add(ft);
+  }));
+  f.position.copy(origin); register(f,label,'frame',id);
+  const cu=box(W-1*IN,5*IN,D-1*IN,cushionMat());
+  cu.position.set(origin.x, H+2.5*IN, origin.z);
+  register(cu,label+' cushion','cushion',id+'-cush');
+  return [f,cu];
+}
+
+function buildTable(cfg, origin){
+  const {r, h, twoTier, label, id} = cfg;
+  const g=new THREE.Group();
+  const topMat = twoTier? wmat(2,1.2) : glassMat;
+  // legs / pedestal
+  if(twoTier){
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(r*.85,r*.9,h,18),wmat(2,2));
+    post.position.y=h/2; g.add(post);
+    const lower=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1.2*IN,24),glassMat);
+    lower.position.y=h*0.45; g.add(lower);
+    const top=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1.4*IN,24),glassMat);
+    top.position.y=h; g.add(top);
+  } else {
+    for(let i=0;i<3;i++){
+      const leg=new THREE.Mesh(new THREE.CylinderGeometry(.6*IN,.6*IN,h,8),metalMat);
+      const a=i/3*Math.PI*2;
+      leg.position.set(Math.cos(a)*r*.7,h/2,Math.sin(a)*r*.7); g.add(leg);
+    }
+    const top=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1*IN,28),glassMat);
+    top.position.y=h; g.add(top);
+  }
+  g.position.copy(origin); register(g,label,'table',id);
+  return [g];
+}
+
+/* ---- the actual set, dimensions estimated from the photos ---- */
+const SOFA = {label:'Sofa', width:80*IN, depth:31*IN, seatH:16*IN, totalH:33*IN, armW:6*IN, seats:3};
+const CHAIR= {label:'Chair', width:30*IN, depth:31*IN, seatH:16*IN, totalH:33*IN, armW:5*IN, seats:1};
+const OTTO = {label:'Ottoman', width:24*IN, depth:22*IN, height:16*IN};
+const TBL_GLASS = {label:'Glass table', r:9*IN, h:20*IN, twoTier:false};
+const TBL_WICKER= {label:'Wicker table', r:9*IN, h:24*IN, twoTier:true};
+
+function V(x,z,y=0){return new THREE.Vector3(x,y,z);}
+
+let initialState=[]; // for reset
+function buildAll(){
+  // clear
+  pieces.slice().forEach(p=>scene.remove(p)); pieces.length=0;
+
+  buildSeating({...SOFA, id:'sofa'},  V(-6, 4));
+  buildSeating({...CHAIR,label:'Chair L', id:'chairL'}, V(-9.5, -1));
+  buildSeating({...CHAIR,label:'Chair R', id:'chairR'}, V(-2.5, -1));
+  buildOttoman({...OTTO,label:'Ottoman L', id:'ottoL'}, V(-7, 0.5));
+  buildOttoman({...OTTO,label:'Ottoman R', id:'ottoR'}, V(-5, 0.5));
+  buildTable({...TBL_GLASS, id:'tblGlass'}, V(-3.4, 3.4));
+  buildTable({...TBL_WICKER, id:'tblWicker'}, V(-8.7, 3.6));
+
+  initialState = pieces.map(p=>({
+    obj:p, pos:p.position.clone(), rot:p.rotation.clone()
+  }));
+}
+buildAll();
+
+/* ============================================================
+   STORAGE BOX
+============================================================ */
+const storage = new THREE.Group();
+const storageCenter = new THREE.Vector3(6, 0, 0);
+let storeW=8, storeD=6, storeH=6;
+let storageOn=false;
+const storeEdges = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),
+  new THREE.LineBasicMaterial({color:0x3b86a8})
+);
+const storeFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(1,1),
+  new THREE.MeshBasicMaterial({color:0x3b86a8,transparent:true,opacity:.12,side:THREE.DoubleSide})
+);
+storeFloor.rotation.x=-Math.PI/2; storeFloor.position.y=0.02;
+storage.add(storeEdges); storage.add(storeFloor);
+storage.visible=false; scene.add(storage);
+
+function updateStorage(){
+  storeEdges.scale.set(storeW,storeH,storeD);
+  storeEdges.position.set(storageCenter.x, storeH/2, storageCenter.z);
+  storeFloor.scale.set(storeW,storeD,1);
+  storeFloor.position.set(storageCenter.x,0.02,storageCenter.z);
+}
+updateStorage();
+
+function storageBox3(){
+  return new THREE.Box3(
+    new THREE.Vector3(storageCenter.x-storeW/2, -0.05, storageCenter.z-storeD/2),
+    new THREE.Vector3(storageCenter.x+storeW/2, storeH+0.05, storageCenter.z+storeD/2)
+  );
+}
+
+/* ============================================================
+   CAMERA ORBIT  (custom; r128 OrbitControls not bundled)
+============================================================ */
+let camTarget=new THREE.Vector3(-1,0.5,1);
+let camRadius=18, camTheta=-0.7, camPhi=0.95; // azimuth, polar
+function applyCam(){
+  camPhi=Math.max(0.18,Math.min(1.50,camPhi));
+  camRadius=Math.max(6,Math.min(42,camRadius));
+  const x=camTarget.x+camRadius*Math.sin(camPhi)*Math.sin(camTheta);
+  const y=camTarget.y+camRadius*Math.cos(camPhi);
+  const z=camTarget.z+camRadius*Math.sin(camPhi)*Math.cos(camTheta);
+  camera.position.set(x,y,z); camera.lookAt(camTarget);
+}
+applyCam();
+
+/* ============================================================
+   INTERACTION  (select / drag / orbit)
+============================================================ */
+const ray=new THREE.Raycaster();
+const ndc=new THREE.Vector2();
+const dragPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const hitPt=new THREE.Vector3();
+let selected=null, dragging=false, orbiting=false, grabOff=new THREE.Vector3();
+let lastX=0,lastY=0;
+let snap=false;
+
+const boxHelper=new THREE.BoxHelper(floor,0x3b86a8);
+boxHelper.material.linewidth=2; boxHelper.visible=false; scene.add(boxHelper);
+
+function setNDC(e){
+  const r=renderer.domElement.getBoundingClientRect();
+  ndc.x=((e.clientX-r.left)/r.width)*2-1;
+  ndc.y=-((e.clientY-r.top)/r.height)*2+1;
+}
+function pickPiece(){
+  ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(pieces,true);
+  return hits.length? hits[0].object.userData.root : null;
+}
+function select(obj){
+  selected=obj;
+  if(obj){
+    boxHelper.setFromObject(obj); boxHelper.visible=true;
+    document.getElementById('selName').textContent=obj.userData.label;
+    seltool.classList.add('on');
+  } else {
+    boxHelper.visible=false; seltool.classList.remove('on');
+  }
+}
+function snapVal(v,step){return snap? Math.round(v/step)*step : v;}
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+  setNDC(e); lastX=e.clientX; lastY=e.clientY;
+  const hit=pickPiece();
+  if(hit){
+    select(hit); dragging=true; orbiting=false;
+    dragPlane.set(new THREE.Vector3(0,1,0), -hit.position.y);
+    ray.setFromCamera(ndc,camera);
+    ray.ray.intersectPlane(dragPlane,hitPt);
+    grabOff.copy(hitPt).sub(hit.position);
+  } else {
+    orbiting=true; dragging=false;
+  }
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(dragging && selected){
+    setNDC(e);
+    ray.setFromCamera(ndc,camera);
+    if(ray.ray.intersectPlane(dragPlane,hitPt)){
+      let nx=hitPt.x-grabOff.x, nz=hitPt.z-grabOff.z;
+      nx=snapVal(nx,0.25); nz=snapVal(nz,0.25);
+      selected.position.x=nx; selected.position.z=nz;
+      boxHelper.setFromObject(selected);
+    }
+  } else if(orbiting){
+    const dx=e.clientX-lastX, dy=e.clientY-lastY;
+    lastX=e.clientX; lastY=e.clientY;
+    camTheta-=dx*0.005; camPhi-=dy*0.005; applyCam();
+  }
+});
+function endPointer(e){
+  dragging=false; orbiting=false;
+  try{renderer.domElement.releasePointerCapture(e.pointerId);}catch(_){}
+}
+renderer.domElement.addEventListener('pointerup',endPointer);
+renderer.domElement.addEventListener('pointercancel',endPointer);
+
+/* wheel + pinch zoom */
+renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();camRadius+=e.deltaY*0.01;applyCam();},{passive:false});
+let pinchD=0;
+renderer.domElement.addEventListener('touchstart',e=>{if(e.touches.length===2){pinchD=tdist(e);}},{passive:false});
+renderer.domElement.addEventListener('touchmove',e=>{
+  if(e.touches.length===2){e.preventDefault();const d=tdist(e);camRadius+=(pinchD-d)*0.03;pinchD=d;applyCam();}
+},{passive:false});
+function tdist(e){const a=e.touches[0],b=e.touches[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+
+/* ============================================================
+   SELECTION TOOLBAR ACTIONS
+============================================================ */
+const seltool=document.getElementById('seltool');
+function rotate(d){if(selected){let r=selected.rotation.y+d;if(snap)r=Math.round(r/(Math.PI/12))*(Math.PI/12);selected.rotation.y=r;boxHelper.setFromObject(selected);}}
+function lift(dy){if(selected){selected.position.y=Math.max(0,selected.position.y+dy);dragPlane.set(new THREE.Vector3(0,1,0),-selected.position.y);boxHelper.setFromObject(selected);}}
+document.getElementById('rotL').onclick=()=>rotate(Math.PI/12);
+document.getElementById('rotR').onclick=()=>rotate(-Math.PI/12);
+document.getElementById('up').onclick=()=>lift(0.25);
+document.getElementById('down').onclick=()=>lift(-0.25);
+document.getElementById('deselect').onclick=()=>select(null);
+
+addEventListener('keydown',e=>{
+  if(!selected) return;
+  if(e.key==='q'||e.key==='Q')rotate(Math.PI/12);
+  if(e.key==='e'||e.key==='E')rotate(-Math.PI/12);
+  if(e.key==='r'||e.key==='R')lift(0.25);
+  if(e.key==='f'||e.key==='F')lift(-0.25);
+  if(e.key==='Escape')select(null);
+  const n=0.25;
+  if(e.key==='ArrowUp')selected.position.z-=n;
+  if(e.key==='ArrowDown')selected.position.z+=n;
+  if(e.key==='ArrowLeft')selected.position.x-=n;
+  if(e.key==='ArrowRight')selected.position.x+=n;
+  if(e.key.startsWith('Arrow')){boxHelper.setFromObject(selected);e.preventDefault();}
+});
+
+/* ============================================================
+   DOCK CONTROLS
+============================================================ */
+const snapBtn=document.getElementById('snapBtn');
+snapBtn.onclick=()=>{snap=!snap;snapBtn.textContent='⊞ Grid snap: '+(snap?'On':'Off');snapBtn.classList.toggle('accent',snap);};
+
+let topView=false, savedCam=null;
+document.getElementById('topBtn').onclick=function(){
+  topView=!topView;
+  if(topView){savedCam={r:camRadius,t:camTheta,p:camPhi};camPhi=0.2;camTheta=0;camRadius=26;this.classList.add('accent');this.textContent='⌖ 3D view';}
+  else{camRadius=savedCam.r;camTheta=savedCam.t;camPhi=savedCam.p;this.classList.remove('accent');this.textContent='⌖ Top view';}
+  applyCam();
+};
+
+const storageToggle=document.getElementById('storageToggle');
+const sizepanel=document.getElementById('sizepanel');
+storageToggle.onclick=()=>{
+  storageOn=!storageOn; storage.visible=storageOn;
+  storageToggle.classList.toggle('on',storageOn);
+  sizepanel.classList.toggle('on',storageOn);
+  updateFit();
+};
+function bindS(id,vid,set){
+  const el=document.getElementById(id),v=document.getElementById(vid);
+  el.oninput=()=>{set(parseFloat(el.value));v.textContent=parseFloat(el.value).toFixed(1);updateStorage();updateFit();};
+}
+bindS('sW','vW',x=>storeW=x); bindS('sD','vD',x=>storeD=x); bindS('sH','vH',x=>storeH=x);
+
+document.getElementById('resetBtn').onclick=()=>{
+  initialState.forEach(s=>{s.obj.position.copy(s.pos);s.obj.rotation.copy(s.rot);});
+  select(null); updateFit();
+};
+
+/* stack all cushions into a neat pile near the storage box (or origin) */
+document.getElementById('cushionBtn').onclick=()=>{
+  const base = storageOn? new THREE.Vector3(storageCenter.x,0,storageCenter.z+storeD/2+2)
+                        : new THREE.Vector3(2,0,5);
+  let y=0;
+  pieces.filter(p=>p.userData.kind==='cushion').forEach((c,i)=>{
+    c.rotation.y=0;
+    c.position.set(base.x+(i%2?0.1:0), y+0.21, base.z);
+    y+=0.46;
+  });
+  select(null); updateFit();
+};
+
+/* ---- PRE-CANNED STORAGE CONFIG ----------------------------------
+   Couch stays. Both ottomans sit UP ON the couch seat, one toward
+   each end. The 3 back cushions stand upright, side by side, in the
+   slot between the ottomans.
+------------------------------------------------------------------ */
+function setPiece(id,x,z,y,rx,ry){
+  const p=byId(id); if(!p) return;
+  p.position.set(x,y,z);
+  p.rotation.set(rx||0, ry||0, 0);
+}
+function applyStorageConfig(){
+  const ax = storageOn ? storageCenter.x : 1;   // anchor X
+  const az = storageOn ? storageCenter.z : 2;   // anchor Z
+
+  const seatCushH = 5*IN;
+  const innerW  = SOFA.width - 2*SOFA.armW;            // usable seat width
+  const seatTop = SOFA.seatH + seatCushH;             // surface things rest on
+  const ottoW = OTTO.width, ottoH = OTTO.height;
+  const cushT = 4.5*IN;                               // back-cushion thickness
+  const backCushH = (SOFA.totalH - SOFA.seatH) - 2*IN; // upright height (~15in)
+  const gap = 0.6*IN, nC = 3;
+
+  // 1. SOFA frame, squared up
+  setPiece('sofa', ax, az, 0, 0, 0);
+
+  // 2. SEAT cushions stay on the seat
+  for(let i=0;i<3;i++){
+    const off = -innerW/2 + (innerW/3)/2 + i*(innerW/3);
+    setPiece('sofa-seat-'+i, ax+off, az+0.05, SOFA.seatH+seatCushH/2, 0, 0);
+  }
+
+  // --- pack [ottoman | cush cush cush | ottoman] across the seat width ---
+  const groupW = 2*ottoW + nC*cushT + 4*gap;
+  let x = ax - groupW/2;
+  const lx = x + ottoW/2;  x += ottoW + gap;          // left ottoman
+  const cxs = [];
+  for(let i=0;i<nC;i++){ cxs.push(x + cushT/2); x += cushT + gap; }
+  const rx = x + ottoW/2;                             // right ottoman
+
+  // 3. OTTOMANS up on the seat, one each side of the cushion stack
+  setPiece('ottoL', lx, az, seatTop, 0, 0);
+  setPiece('ottoL-cush', lx, az, seatTop + ottoH + 2.5*IN, 0, 0);
+  setPiece('ottoR', rx, az, seatTop, 0, 0);
+  setPiece('ottoR-cush', rx, az, seatTop + ottoH + 2.5*IN, 0, 0);
+
+  // 4. BACK cushions standing upright, side by side, between the ottomans
+  for(let i=0;i<nC;i++){
+    setPiece('sofa-back-'+i, cxs[i], az, seatTop + backCushH/2, 0, Math.PI/2);
+  }
+
+  // 5. Park the unused pieces in a tidy row in front
+  const rowZ = az + 5;
+  parkChair('chairL', ax-3.2, rowZ);
+  parkChair('chairR', ax,     rowZ);
+  setPiece('tblGlass',  ax+2.6, rowZ, 0, 0, 0);
+  setPiece('tblWicker', ax+4.2, rowZ, 0, 0, 0);
+
+  select(null);
+  camTarget.set(ax, 1.4, az); camRadius=13; camTheta=-0.55; camPhi=0.92; applyCam();
+  topView=false;
+  const tb=document.getElementById('topBtn'); tb.classList.remove('accent'); tb.textContent='⌖ Top view';
+  updateFit();
+}
+function parkChair(id,x,z){
+  const seatH=16*IN, backH=(33-16)*IN, seatCushH=5*IN, D=31*IN, backT=5*IN;
+  setPiece(id, x, z, 0, 0, 0);
+  setPiece(id+'-seat-0', x, z+0.05, seatH+seatCushH/2, 0, 0);
+  setPiece(id+'-back-0', x, z - D/2 + backT + 2.5*IN, seatH + (backH-2*IN)/2 + 1*IN, 0, 0);
+}
+document.getElementById('configBtn').onclick=applyStorageConfig;
+
+/* ============================================================
+   FIT CHECK
+============================================================
+*/
+const fitchip=document.getElementById('fitchip');
+function updateFit(){
+  if(!storageOn){fitchip.textContent='Storage off';fitchip.style.color='';return;}
+  const sb=storageBox3();
+  let inside=0,total=0;
+  const bb=new THREE.Box3();
+  pieces.forEach(p=>{
+    if(p.userData.kind==='table') return; // tables optional to store
+    total++;
+    bb.setFromObject(p);
+    if(sb.containsBox(bb)) inside++;
+  });
+  fitchip.innerHTML = `Fits inside: <b>${inside}/${total}</b> pieces`;
+}
+
+/* ============================================================
+   HELP CLOSE + RESIZE + LOOP
+============================================================ */
+document.getElementById('helpClose').onclick=()=>document.getElementById('help').style.display='none';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+let fitTick=0;
+function loop(){
+  requestAnimationFrame(loop);
+  if(storageOn && (++fitTick%6===0)) updateFit();
+  renderer.render(scene,camera);
+}
+loop();
+</script>
+</body>
+</html>
